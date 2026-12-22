@@ -1,0 +1,49 @@
+# Claude for GitLab - OPTION 2 (central project, no webhook server)
+#
+# Included by this repository's own .gitlab-ci.yml. The claude-code-gitlab project
+# itself is the executor: target projects point their Comments webhook at
+#
+#   <GITLAB>/api/v4/projects/<THIS_PROJECT_ID>/ref/main/trigger/pipeline?token=<TRIGGER_TOKEN>
+#
+# GitLab passes the webhook body as the file variable TRIGGER_PAYLOAD. The job
+# re-reads the comment through the API, checks the allow-list and the author's
+# role, clones the target project and runs Claude there.
+#
+# CI/CD variables in THIS project (masked + protected; trigger pipelines run on main):
+#   CLAUDE_CODE_GL_ACCESS_TOKEN   bot token (api, write_repository), Developer in targets
+#   CLAUDE_ALLOWED_PROJECTS       e.g. "my-group/app-a, my-group/app-b"  ("*" = any)
+#   ANTHROPIC_API_KEY / CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_AUTH_TOKEN(+ANTHROPIC_BASE_URL)
+#                                 unless the runner is already authenticated
+#                                 (then set CLAUDE_RUNNER_PRECONFIGURED: "1")
+#
+# IMPORTANT: Settings -> CI/CD -> Variables -> "Minimum role to use pipeline variables"
+# = "No one allowed". Otherwise anyone who can see the trigger URL could override
+# variables such as CLAUDE_ALLOWED_PROJECTS or ALLOWED_TOOLS via the trigger.
+
+.claude-central:
+  stage: claude
+  tags:
+    - $CLAUDE_RUNNER_TAG
+  # Uncomment for a Docker executor (image must contain git, node and the claude CLI):
+  # image: your-registry/claude-runner:latest
+  variables:
+    GIT_DEPTH: "1"
+    TRIGGER_PHRASE: "@claude"
+    # CLAUDE_MODEL: "sonnet"            # unset = the runner's configured default
+    ALLOWED_TOOLS: "Read,Glob,Grep,LS,Edit,MultiEdit,Write,Bash(git diff:*),Bash(git status:*),Bash(git log:*)"
+    # MAX_TURNS: "30"
+    # TIMEOUT_MINUTES: "30"
+  timeout: 45m
+  interruptible: false
+
+# Linux runner (POSIX shell)
+claude-central:
+  extends: .claude-central
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "trigger" && $TRIGGER_PAYLOAD'
+  script:
+    - command -v claude >/dev/null || [ -n "$CLAUDE_EXECUTABLE" ] || { echo "claude CLI not found on this runner" >&2; exit 1; }
+    - command -v git >/dev/null || { echo "git not found on this runner" >&2; exit 1; }
+    - if command -v bun >/dev/null; then BUN="bun"; else BUN="npx -y bun"; fi
+    - $BUN install --frozen-lockfile --production
+    - $BUN run src/entrypoints/central_entrypoint.ts

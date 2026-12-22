@@ -1,0 +1,65 @@
+# Claude for GitLab - OPTION 1 (webhook server) CI job template
+#
+# Include this from any project that should respond to @claude mentions:
+#
+#   include:
+#     - project: "<your-group>/claude-code-gitlab"   # where you host this repository
+#       ref: main
+#       file: "/templates/claude-webhook.gitlab-ci.yml"
+#
+#   variables:
+#     CLAUDE_GITLAB_PROJECT: "<your-group>/claude-code-gitlab"
+#
+# Required CI/CD variables (Settings -> CI/CD -> Variables, masked, NOT protected,
+# because Claude pipelines run on feature branches):
+#   CLAUDE_CODE_GL_ACCESS_TOKEN   GitLab token (api + write_repository) for the bot
+#   ANTHROPIC_API_KEY             or CLAUDE_CODE_OAUTH_TOKEN, or Bedrock/Vertex settings
+#
+# The job only runs in pipelines created by the webhook server (CLAUDE_TRIGGER=true).
+# Give your other jobs a rule like `- if: $CLAUDE_TRIGGER == "true"  when: never`
+# if they should not run in those pipelines.
+
+variables:
+  CLAUDE_GITLAB_PROJECT: "" # path of your copy of this repository (required)
+  CLAUDE_GITLAB_REF: "main" # branch / tag of this repository to run
+  CLAUDE_RUNNER_TAG: "claude-runner" # runner for the Claude job; other jobs keep their own tags
+  CLAUDE_CODE_VERSION: "latest" # installed only if the runner has no claude CLI
+  CLAUDE_IMAGE: "oven/bun:1" # used by Docker executors; ignored by shell executors
+
+.claude:
+  image: $CLAUDE_IMAGE
+  tags:
+    - $CLAUDE_RUNNER_TAG
+  variables:
+    GIT_STRATEGY: clone
+    TRIGGER_PHRASE: "@claude"
+    CLAUDE_MODEL: "sonnet"
+    # Tools Claude may use without asking. Without Edit/Write Claude can only answer.
+    ALLOWED_TOOLS: "Read,Glob,Grep,LS,Edit,MultiEdit,Write,Bash(git diff:*),Bash(git status:*),Bash(git log:*)"
+    # MAX_TURNS: "30"
+    # TIMEOUT_MINUTES: "30"
+  before_script:
+    - |
+      if [ -z "$CLAUDE_GITLAB_PROJECT" ]; then
+        echo "Set CLAUDE_GITLAB_PROJECT to the path of your claude-code-gitlab repository" >&2
+        exit 1
+      fi
+    - command -v git >/dev/null || (apt-get update -qq && apt-get install -y -qq git ca-certificates >/dev/null)
+    - if command -v bun >/dev/null; then BUN="bun"; else BUN="npx -y bun"; fi
+    - rm -rf /tmp/claude-code-gitlab-${CI_JOB_ID}
+    - git clone --quiet --depth 1 --branch "$CLAUDE_GITLAB_REF"
+      "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CLAUDE_GITLAB_PROJECT}.git"
+      /tmp/claude-code-gitlab-${CI_JOB_ID}
+    - (cd /tmp/claude-code-gitlab-${CI_JOB_ID} && $BUN install --frozen-lockfile --production)
+    - |
+      if ! command -v claude >/dev/null; then
+        $BUN add --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+        export PATH="$HOME/.bun/bin:$PATH"
+      fi
+  script:
+    - $BUN run /tmp/claude-code-gitlab-${CI_JOB_ID}/src/entrypoints/gitlab_entrypoint.ts
+  rules:
+    - if: '$CLAUDE_TRIGGER == "true"'
+
+claude:
+  extends: .claude

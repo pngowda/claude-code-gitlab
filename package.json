@@ -1,0 +1,25 @@
+{
+  "name": "claude-code-gitlab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Run Claude Code from GitLab CI in response to @claude mentions on issues and merge requests",
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/entrypoints/gitlab_entrypoint.ts",
+    "test": "bun test test/",
+    "test:coverage": "bun test --coverage test/",
+    "typecheck": "tsc --noEmit && cd webhook-server && tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@gitbeaker/rest": "^42.5.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.11",
+    "@types/node": "^20.0.0",
+    "prettier": "3.5.3",
+    "typescript": "^5.8.3"
+  },
+  "license": "MIT"
+}

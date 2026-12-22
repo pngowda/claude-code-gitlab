@@ -1,0 +1,49 @@
+# Pipelines of the claude-code-gitlab project itself:
+#   - push / MR pipelines: tests + typecheck
+#   - trigger pipelines (OPTION 2): the claude-central job
+# OPTION 1 target projects include templates/claude-webhook.gitlab-ci.yml instead.
+
+stages:
+  - test
+  - claude
+
+variables:
+  # Placeholder: set to the tag of YOUR runner that has git, bun/node and the claude CLI.
+  CLAUDE_RUNNER_TAG: "claude-runner"
+  # Placeholder: tag of any Docker runner for the test/typecheck jobs.
+  SHARED_RUNNER_TAG: "linux-docker"
+
+include:
+  - local: templates/claude-central.gitlab-ci.yml
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "trigger"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+
+.checks:
+  stage: test
+  tags:
+    - $SHARED_RUNNER_TAG
+  image: oven/bun:1
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "trigger"
+      when: never
+    - when: on_success
+
+test:
+  extends: .checks
+  before_script:
+    - command -v git >/dev/null || (apt-get update -qq && apt-get install -y -qq git >/dev/null)
+    - git config --global user.name "CI" && git config --global user.email "ci@example.invalid"
+    - bun install --frozen-lockfile
+  script:
+    - bun test --coverage test/
+
+typecheck:
+  extends: .checks
+  script:
+    - bun install --frozen-lockfile
+    - (cd webhook-server && bun install --frozen-lockfile)
+    - bun run typecheck

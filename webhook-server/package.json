@@ -1,0 +1,26 @@
+{
+  "name": "claude-code-gitlab-webhook",
+  "version": "2.0.0",
+  "description": "Lightweight GitLab webhook server for Claude pipeline triggers",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "dev": "bun --watch src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@gitbeaker/rest": "^40.1.1",
+    "hono": "^4.8.5",
+    "redis": "^4.7.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.11",
+    "@types/node": "^20.10.0",
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "bun": ">=1.0.0"
+  },
+  "license": "MIT"
+}
